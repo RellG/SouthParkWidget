@@ -1,5 +1,6 @@
 """Silent visual reactions and an optional timing game, in 340 x 222 desk coordinates."""
 import math
+from classmates import CAST
 from PySide6.QtCore import Qt, QPointF, QRectF
 from PySide6.QtGui import QColor, QPen, QPolygonF
 
@@ -131,7 +132,7 @@ def confetti(p, elapsed):
 
 
 def effects(p, now, idle, streak, celebration, character, game):
-    if character in ("duo", "hat"):
+    if character in ("duo", "hat") or character in CAST:
         if idle > 15 and not game:
             if character == "duo":
                 nap(p, idle)
@@ -140,6 +141,10 @@ def effects(p, now, idle, streak, celebration, character, game):
             if character == "hat":
                 p.translate(171, 81)
                 p.scale(.77, .78)
+                p.translate(-182, -74)
+            elif character in CAST:
+                p.translate(170, 80)
+                p.scale(.8 if character == "kenny" else .93, 1.12)
                 p.translate(-182, -74)
             glasses(p, now)
             p.restore()

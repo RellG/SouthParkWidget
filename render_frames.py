@@ -5,6 +5,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QRectF, QPointF
 from PySide6.QtGui import QPainter, QPixmap, QColor, QPen, QPainterPath, QPolygonF
 from PySide6.QtWidgets import QApplication, QWidget
+from classmates import CAST, draw
 
 INK = "#242233"
 
@@ -17,6 +18,7 @@ class Stage(QWidget):
         self.sheet = sheet
         self.hand = self.hat = 0
         self.solo = self.closed = False
+        self.actor = None
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -47,7 +49,9 @@ class Stage(QWidget):
 
         # The shirt, face, puppet and hand each have an independent pivot.
         action = max(self.hand, self.hat)
-        if self.solo:
+        if self.actor:
+            draw(p, self.actor, self.hat, self.hand, self.closed)
+        elif self.solo:
             # Mr. Hat leans toward the active side, with his arms drawn separately.
             p.save()
             p.translate(171+8*(self.hand-self.hat), 113+action*4)
@@ -96,7 +100,9 @@ class Stage(QWidget):
                 "#9eddd2" if i in (0,10) else "#fff6df", 1.5)
         box(243, 165+4*self.hand, 52, 24-4*self.hand, 12, "#fff6df")
         line(269, 166+4*self.hand, 269, 175+4*self.hand, 2, INK)
-        if self.solo:
+        if self.actor:
+            draw(p, self.actor, self.hat, self.hand, self.closed, arms=True)
+        elif self.solo:
             for x, end, strike in [(143,77,self.hat),(201,270,self.hand)]:
                 y = 133+strike*38
                 line(x,123,end,y,25,"#8c477e")
@@ -124,16 +130,19 @@ class Stage(QWidget):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    texture = QPixmap(sys.argv[1])
-    if texture.width() != 1584:
+    classmates = sys.argv[1] == "--classmates"
+    texture = QPixmap() if classmates else QPixmap(sys.argv[1])
+    if not classmates and texture.width() != 1584:
         raise SystemExit("Expected the original 1584px reference sheet")
     stage = Stage(texture)
     Path("frames").mkdir(exist_ok=True)
     for name, hand, hat in [("idle",0,0), ("hand",1,0), ("puppet",0,1),
                             ("reach",.55,0), ("lift",0,.55)]:
         stage.hand, stage.hat = hand, hat
-        for stage.solo in (False, True):
-            folder = Path("frames/hat" if stage.solo else "frames")
+        for key in (CAST if classmates else ("", "hat")):
+            stage.solo = key == "hat"
+            stage.actor = key if classmates else None
+            folder = Path("frames") / key
             folder.mkdir(exist_ok=True)
             for stage.closed in (False, True):
                 suffix = "_blink" if stage.closed else ""

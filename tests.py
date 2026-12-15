@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from garrison_widget import QApplication, Widget, QPixmap, total
 from counters import Counters
+from classmates import CAST
 from recess import Chalk
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
@@ -142,7 +143,7 @@ class Tests(unittest.TestCase):
         widget.next_blink = 100
         with patch("garrison_widget.time.monotonic", return_value=100), \
                 patch("garrison_widget.random.random", return_value=0):
-            for key in ("duo", "hat"):
+            for key in ("duo", "hat", *CAST):
                 widget.load_art(key)
                 self.assertTrue(all(not f.isNull() for f in widget.blinks.values()))
                 widget.blink_until = 0
@@ -155,6 +156,30 @@ class Tests(unittest.TestCase):
             widget.advance_blink(widget.next_blink)
             self.assertGreaterEqual(widget.next_blink-widget.blink_until, 2)
         widget.shutdown()
+
+    def test_full_cast(self):
+        widget = Widget(self.root, self.root)
+        self.assertEqual(len(widget.characters()), 11)
+        widget.stats.key(65, True)
+        widget.best = 17
+        for key in CAST:
+            with self.subTest(character=key):
+                widget.load_art(key)
+                self.assertEqual(widget.character, key)
+                self.assertFalse(widget.custom)
+                self.assertEqual(widget.stats.snapshot()["letters"], 1)
+                for name, frame in widget.frames.items():
+                    self.assertTrue(frame.hasAlphaChannel())
+                    self.assertEqual((frame.width(), frame.height()), (680, 444))
+                    self.assertNotEqual(frame.toImage(), widget.blinks[name].toImage())
+                widget.streak = 12
+                self.assertFalse(widget.grab().isNull())
+        widget.shutdown()
+        restored = Widget(self.root, self.root)
+        self.assertEqual(restored.character, "chef")
+        self.assertEqual(restored.best, 17)
+        self.assertEqual(restored.last["letters"], 1)
+        restored.shutdown()
 
     def test_switch_and_import(self):
         widget = Widget(self.root, self.root)

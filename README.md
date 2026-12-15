@@ -14,9 +14,11 @@ Mr. Garrison and Mr. Hat take turns hitting the mouse and keyboard as you work. 
 
 ## Switch characters
 
-Right-click **Characters** and pick **Mr. Garrison & Mr. Hat** or **Mr. Hat solo**. Both include random blinks during idle and typing, with occasional double blinks. Turn off **Extra animations** to disable blinking. Changing characters keeps your counters and game record, and the widget remembers your choice.
+Right-click the widget and open **Characters**. Choose the original **Mr. Garrison & Mr. Hat** duo, **Mr. Hat solo**, or one of the nine characters below. All 11 choices include random blinks during idle and typing, with occasional double blinks. Turn off **Extra animations** to disable blinking. Changing characters keeps your counters and game record, and the widget remembers your choice.
 
-Use **Characters → Add or replace from PNG** to supply your own artwork for Stan, Kyle, Cartman or Kenny. These four slots start empty. A transparent PNG gives you a bouncing character. The widget copies it locally, so the original file can stay where it is.
+![Stan, Kyle and Cartman in row one. Kenny, Butters and Tweek in row two. Bebe, Jimmy and Chef in row three.](lineup.png)
+
+Use **Characters → Add or replace from PNG** to add your own version of any of the nine characters. A transparent PNG gives you a bouncing character. Your import appears separately as a custom option, so you can switch back to the bundled artwork at any time.
 
 For more characters, choose **Characters → Open character folders**. Create a folder named after each character and add `idle.png`. Reopen the menu to select it. For a blinking character, add a matching closed-eye `blink.png`. To blink during strikes, include the corresponding `hand_blink.png`, `puppet_blink.png`, `reach_blink.png` and `lift_blink.png`. Choose **Reload sprites** after changing files in the current folder.
 
@@ -34,7 +36,7 @@ To move your five totals to another PC, choose **My data → Export totals** and
 
 ## Artwork
 
-The bundled animation uses parts of a supplied screenshot with a drawn desk and moving sleeves. This is an unofficial fan project. The characters belong to their respective rights holders. Both sets of rendered frames in `frames/` are ready to use. The optional Qt scene exporter `render_frames.py` requires the original reference sheet, which is not distributed.
+The original duo and Mr. Hat solo use parts of a supplied screenshot. The nine additional characters are Qt vector drawings adapted from a second supplied lineup. This is an unofficial fan project. The characters belong to their respective rights holders. All frames in `frames/` are ready to use. Run `python render_frames.py --classmates` to rebuild the nine newer sets. Rebuilding the first two sets requires the original reference sheet, which is not distributed.
 
 To replace the artwork, put full-scene transparent PNGs in `sprites/` beside the executable or script. Use matching canvases, ideally 680 × 444 pixels. **idle.png** activates custom art. **hand.png** and **puppet.png** are the alternating strikes. Optional **reach.png** and **lift.png** are the intermediate frames. Missing strikes use a slight bounce. Right-click and choose **Reload sprites** to see changes.
 

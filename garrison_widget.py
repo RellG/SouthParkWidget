@@ -13,12 +13,13 @@ from PySide6.QtWidgets import QApplication, QWidget, QMenu, QMessageBox, QFileDi
 from pynput import keyboard, mouse
 
 from counters import Counters
+from classmates import CAST
 from recess import Chalk, effects
 
 SIZES = (50, 65, 75, 85, 100, 125)
 BUNDLED = Path(__file__).resolve().parent / "frames"
 POSES = ("idle", "hand", "puppet", "reach", "lift")
-SLOTS = ("Stan", "Kyle", "Cartman", "Kenny")
+SLOTS = tuple(key.title() for key in CAST)
 
 ROOT = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
 DATA = Path(os.environ["LOCALAPPDATA"]) / "MrGarrisonWidget"
@@ -98,6 +99,7 @@ class Widget(QWidget):
     def characters(self):
         choices = {"duo": ("Mr. Garrison && Mr. Hat", BUNDLED),
                    "hat": ("Mr. Hat solo", BUNDLED / "hat")}
+        choices.update({key: (label, BUNDLED / key) for key, label in CAST.items()})
         sprites = self.root / "sprites"
         if (sprites / "idle.png").is_file():
             choices["legacy"] = ("Custom sprites", sprites)
@@ -105,7 +107,8 @@ class Widget(QWidget):
             if base.is_dir():
                 for folder in sorted(base.iterdir()):
                     if (folder / "idle.png").is_file():
-                        choices[f"{key}/{folder.name}"] = (folder.name.replace("&", "&&"), folder)
+                        label = folder.name.replace("&", "&&")
+                        choices[f"{key}/{folder.name}"] = (f"{label} (custom)", folder)
         return choices
 
     def load_art(self, selected=None):
@@ -118,7 +121,7 @@ class Widget(QWidget):
         if selected != "duo" and QPixmap(str(folder / "idle.png")).isNull():
             selected, folder = "duo", BUNDLED
         self.character = selected
-        self.custom = selected not in ("duo", "hat")
+        self.custom = selected not in ("duo", "hat") and selected not in CAST
         self.frames = {name: QPixmap(str(folder / f"{name}.png")) for name in POSES}
         self.blinks = {name: QPixmap(str(folder / f"{name}_blink.png")) for name in POSES}
         if self.blinks["idle"].isNull():
@@ -232,7 +235,7 @@ class Widget(QWidget):
             frame = self.frames["idle"]
             bounce = 4*depth
         asleep = self.extras and not self.game and age > 15
-        if self.extras and (now < self.blink_until or (asleep and self.character == "hat")):
+        if self.extras and (now < self.blink_until or (asleep and not self.custom)):
             if not self.blinks[name].isNull() and not (asleep and self.character == "duo"):
                 frame = self.blinks[name]
         width, height = self.width(), self.height()-32
@@ -397,10 +400,11 @@ def main():
             widget.tick()
             app.processEvents()
             ok = all(h.is_alive() for h in widget.listeners) and not widget.frames["idle"].isNull()
-            for key in ("hat", "duo"):
+            for key in ("hat", "duo", *CAST):
                 widget.load_art(key)
                 widget.blink_until = time.monotonic() + 1
                 ok = ok and widget.character == key and not widget.grab().isNull()
+                ok = ok and all(not pic.isNull() for pic in widget.frames.values())
                 ok = ok and all(not pic.isNull() for pic in widget.blinks.values())
             widget.game = Chalk(time.monotonic())
             ok = ok and not widget.grab().isNull()
