@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.log
+*.spec
+build/
+dist/
+test.png
+stats.*
+settings.json
+sounds/*
+sprites/*
+!sounds/.gitkeep
+!sprites/.gitkeep
