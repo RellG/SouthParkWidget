@@ -1,19 +1,18 @@
 """A movable, transparent Windows desktop companion."""
 import json
-import math
 import os
 from pathlib import Path
 import sys
 import time
 
-from PySide6.QtCore import Qt, QTimer, QRectF, QLockFile
+from PySide6.QtCore import Qt, QTimer, QRectF, QLockFile, QPoint
 from PySide6.QtGui import QPainter, QPixmap, QColor, QFont, QActionGroup
 from PySide6.QtWidgets import QApplication, QWidget, QMenu, QMessageBox
 from pynput import keyboard, mouse
 
-import art
 from counters import Counters
-from voice import Voice, MODES
+SIZES = (50, 65, 75, 85, 100, 125)
+BUNDLED = Path(__file__).resolve().parent / "frames"
 
 ROOT = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
 DATA = Path(os.environ["LOCALAPPDATA"]) / "MrGarrisonWidget"
@@ -27,16 +26,14 @@ class Widget(QWidget):
     def __init__(self, root=ROOT, data=DATA):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground)
-        self.resize(340, 308)
         self.root = root
         self.settings = data / "settings.json"
         self.stats = Counters(data / "stats.json")
         self.last = self.stats.snapshot()
         self.problem = self.stats.error
         self.pos_error = ""
-        self.hit = self.until = 0
+        self.hit = 0
         self.hand = False
-        self.caption = ""
         self.listeners = []
         self.load_art()
         try:
@@ -45,13 +42,17 @@ class Widget(QWidget):
                 pref = {}
         except (ValueError, OSError):
             pref = {}
-        self.voice = Voice(root / "sounds", pref.get("mode"))
+        self.set_size(pref.get("size", 75), initial=True)
         area = QApplication.primaryScreen().availableGeometry()
-        self.move(area.right()-self.width()-12, area.bottom()-self.height()+1)
         x, y = pref.get("x"), pref.get("y")
-        if all(type(n) is int and abs(n) < 100000 for n in (x, y)):
-            if any(s.availableGeometry().contains(x+170, y+183) for s in QApplication.screens()):
-                self.move(x, y)
+        if not all(type(n) is int and abs(n) < 100000 for n in (x, y)):
+            x, y = area.right()-self.width()-12, area.bottom()-self.height()+1
+        elif "size" not in pref:
+            # Migrate the old speech bubble layout, keeping the desk anchored.
+            x += 340-self.width()
+            y += 308-self.height()
+        screen = QApplication.screenAt(self.rect().center() + QPoint(x, y))
+        self.place(x, y, screen.availableGeometry() if screen else area)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(25)
@@ -66,9 +67,25 @@ class Widget(QWidget):
             listener.start()
             listener.wait()
 
+    def place(self, x, y, area):
+        self.move(max(area.left(), min(x, area.right()-self.width()+1)),
+                  max(area.top(), min(y, area.bottom()-self.height()+1)))
+
+    def set_size(self, size, initial=False):
+        self.percent = size if type(size) is int and size in SIZES else 75
+        anchor = self.geometry().bottomRight()
+        screen = self.screen().availableGeometry()
+        self.resize(round(340*self.percent/100), round(222*self.percent/100)+32)
+        if not initial:
+            self.place(anchor.x()-self.width()+1, anchor.y()-self.height()+1, screen)
+            self.preferences()
+
     def load_art(self):
-        self.frames = {name: QPixmap(str(self.root / "sprites" / (name + ".png")))
-                       for name in ("idle", "hand", "puppet")}
+        folder = self.root / "sprites"
+        self.custom = not QPixmap(str(folder / "idle.png")).isNull()
+        folder = folder if self.custom else BUNDLED
+        self.frames = {name: QPixmap(str(folder / (name + ".png")))
+                       for name in ("idle", "hand", "puppet", "reach", "lift")}
 
     def save(self):
         try:
@@ -82,7 +99,7 @@ class Widget(QWidget):
     def preferences(self):
         try:
             self.settings.write_text(json.dumps(dict(x=self.x(), y=self.y(),
-                                                     mode=self.voice.mode)), encoding="utf-8")
+                                                     size=self.percent)), encoding="utf-8")
             self.pos_error = ""
         except OSError:
             self.pos_error = "Settings could not be saved"
@@ -94,7 +111,6 @@ class Widget(QWidget):
             listener.stop()
         self.save()
         self.preferences()
-        self.voice.stop()
 
     def tick(self):
         now = time.monotonic()
@@ -104,62 +120,53 @@ class Widget(QWidget):
             self.hand = not self.hand
             self.hit = now
             self.last = new
-            self.speak(now, old, count)
-        state = (now-self.hit < .2, now < self.until, now % 4 < .11, self.problem)
-        if state != getattr(self, "_paint_state", None) or any(state[:2]):
+        state = (now-self.hit < .2, self.problem)
+        if state != getattr(self, "_paint_state", None) or state[0]:
             self._paint_state = state
-            self.update()
-
-    def speak(self, now, old, count, preview=False):
-        line = self.voice.play(now, old, count, preview)
-        if line:
-            self.caption = line
-            self.until = now + 2.4
             self.update()
 
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
-        now = time.monotonic()
-        age = now - self.hit
+        age = time.monotonic() - self.hit
         depth = max(0, min(1, age/.035, (.18-age)/.11))
-        speaking = now < self.until
-        p.save()
-        p.translate(0, 56)
-        if self.frames["idle"].isNull():
-            art.draw(p, depth if self.hand else 0, 0 if self.hand else depth,
-                     now % 4 < .11, speaking and math.sin(now*26) > 0)
-        else:
-            frame = self.frames["hand" if self.hand else "puppet"]
-            if depth < .35 or frame.isNull():
-                frame = self.frames["idle"]
-            scale = min(336/frame.width(), 216/frame.height())
+        name = "hand" if self.hand else "puppet"
+        mid = "reach" if self.hand else "lift"
+        if depth < .24:
+            name = "idle"
+        elif depth < .77 and not self.frames[mid].isNull():
+            name = mid
+        frame = self.frames[name]
+        bounce = 0
+        if frame.isNull():
+            frame = self.frames["idle"]
+            bounce = 4*depth
+        width, height = self.width(), self.height()-32
+        if not frame.isNull():
+            scale = min(width/frame.width(), height/frame.height())
             w, h = frame.width()*scale, frame.height()*scale
-            p.drawPixmap(QRectF(170-w/2, 216-h+depth*5, w, h), frame, QRectF(frame.rect()))
-        p.restore()
+            p.drawPixmap(QRectF((width-w)/2, height-h+bounce, w, h), frame, QRectF(frame.rect()))
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(art.INK))
-        p.drawRoundedRect(10, 276, 320, 31, 12, 12)
+        p.setBrush(QColor("#242233"))
+        p.drawRoundedRect(2, height, width-4, 31, 10, 10)
         v = self.last
-        label = (f"ABC {v['letters']:,}   Keys {v['keystrokes']:,}   "
-                 f"L {v['left']:,}   R {v['right']:,}   M {v['middle']:,}")
-        if not self.stats.enabled:
-            label = "Paused   •   Right-click to resume"
-        label = self.problem or self.pos_error or label
+        keys = f"ABC {v['letters']:,}   Keys {v['keystrokes']:,}"
+        clicks = f"L {v['left']:,}   R {v['right']:,}   M {v['middle']:,}"
+        status = self.problem or self.pos_error
+        if not status and not self.stats.enabled:
+            status = "Paused - Right-click to resume"
+        label = status or f"{keys}   {clicks}"
+        font = QFont("Segoe UI", -1, QFont.DemiBold)
+        font.setPixelSize(min(15, max(11, width//19)))
+        p.setFont(font)
+        if p.fontMetrics().horizontalAdvance(label) > width-14:
+            font.setPixelSize(11)
+            p.setFont(font)
+            if not status:
+                label = keys + "\n" + clicks
         p.setPen(QColor("#fff6dc"))
-        for size in range(10, 5, -1):
-            p.setFont(QFont("Segoe UI", size, QFont.DemiBold))
-            if p.fontMetrics().horizontalAdvance(label) <= 308:
-                break
-        p.drawText(14, 276, 312, 30, Qt.AlignCenter, label)
-        if speaking:
-            p.setBrush(QColor("#fff8df"))
-            p.setPen(QColor(art.INK))
-            p.drawRoundedRect(14, 3, 312, 48, 16, 16)
-            p.setFont(QFont("Segoe UI", 11, QFont.Bold))
-            p.drawText(21, 4, 298, 46, Qt.AlignCenter,
-                       p.fontMetrics().elidedText(self.caption, Qt.ElideRight, 294))
+        p.drawText(6, height, width-12, 31, Qt.AlignCenter | Qt.TextWordWrap, label)
         p.end()
 
     def mousePressEvent(self, event):
@@ -170,34 +177,26 @@ class Widget(QWidget):
         menu = QMenu(self)
         group = QActionGroup(menu)
         choices = {}
-        for mode in MODES:
-            action = menu.addAction(mode)
+        sizes = menu.addMenu("Size")
+        for size in SIZES:
+            action = sizes.addAction(f"{size}%" + (" (default)" if size == 75 else ""))
             group.addAction(action)
             action.setCheckable(True)
-            action.setChecked(mode == self.voice.mode)
-            choices[action] = mode
+            action.setChecked(size == self.percent)
+            choices[action] = size
         menu.addSeparator()
-        sample = menu.addAction("Play sample")
-        sample.setEnabled(self.voice.mode != MODES[3])
         pause = menu.addAction("Pause counting" if self.stats.enabled else "Resume counting")
-        refresh = menu.addAction("Reload sprites and sounds")
+        refresh = menu.addAction("Reload sprites")
         folder = menu.addAction("Open stats folder")
         menu.addSeparator()
         quit_action = menu.addAction("Quit")
         chosen = menu.exec(event.globalPos())
         if chosen in choices:
-            self.voice.stop()
-            self.until = 0
-            self.voice.mode = choices[chosen]
-            self.preferences()
-        elif chosen == sample:
-            self.voice.stop()
-            self.speak(time.monotonic(), 0, 1, True)
+            self.set_size(choices[chosen])
         elif chosen == pause:
             self.stats.toggle()
         elif chosen == refresh:
             self.load_art()
-            self.voice.reload()
         elif chosen == folder:
             self.save()
             os.startfile(self.settings.parent)
@@ -214,11 +213,10 @@ def main():
         with TemporaryDirectory() as folder:
             widget = Widget(data=Path(folder))
             widget.start_hooks()
-            widget.voice.mode = "Mute"
             widget.stats.key(65, True)
             widget.tick()
             app.processEvents()
-            ok = all(h.is_alive() for h in widget.listeners) and not widget.grab().isNull()
+            ok = all(h.is_alive() for h in widget.listeners) and not widget.frames["idle"].isNull() and not widget.grab().isNull()
             widget.shutdown()
             if not ok or not Counters(Path(folder) / "stats.json").values["letters"]:
                 raise SystemExit(1)

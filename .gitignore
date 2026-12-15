@@ -9,5 +9,4 @@ stats.*
 settings.json
 sounds/*
 sprites/*
-!sounds/.gitkeep
 !sprites/.gitkeep

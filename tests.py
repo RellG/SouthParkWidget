@@ -1,14 +1,11 @@
 import json
 import tempfile
 import unittest
-import wave
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
 from garrison_widget import QApplication, Widget, QPixmap, total
 from counters import Counters
-from voice import Voice, MODES, mixer
 
 
 class Tests(unittest.TestCase):
@@ -49,36 +46,35 @@ class Tests(unittest.TestCase):
         self.assertTrue(c.error)
         self.assertEqual(self.path.read_text(), "{")
 
-    @patch("voice.Dispatch")
-    def test_modes(self, dispatch):
-        dispatch.return_value.WaitUntilDone.return_value = False
-        v = Voice(self.root, MODES[0])
-        self.assertTrue(v.play(1, 0, 1))
-        self.assertFalse(v.play(6, 1, 2))
-        v.stop()
-        v.mode = MODES[1]
-        self.assertEqual(sum(bool(v.play(i, i, i+1)) for i in range(5)), 4)
-        v.stop()
-        v.mode = MODES[2]
-        self.assertFalse(v.play(1, 98, 99))
-        self.assertTrue(v.play(2, 99, 101))
-        v.mode = MODES[3]
-        self.assertFalse(v.play(3, 199, 200))
+    def test_size_and_legacy_settings(self):
+        settings = self.root / "settings.json"
+        settings.write_text('{"mode": "Mute", "x": 10, "y": 10}')
+        widget = Widget(self.root, self.root)
+        self.assertEqual(widget.width(), 255)
+        self.assertEqual(widget.height(), 198)
+        for size in (50, 65, 75, 85, 100, 125):
+            widget.set_size(size)
+            self.assertEqual(widget.width(), round(340*size/100))
+            self.assertFalse(widget.grab().isNull())
+        widget.set_size(65)
+        widget.shutdown()
+        self.assertEqual(set(json.loads(settings.read_text())), {"x", "y", "size"})
+        restored = Widget(self.root, self.root)
+        self.assertEqual(restored.percent, 65)
+        self.assertEqual(restored.pos(), widget.pos())
+        restored.shutdown()
 
-    def test_clip(self):
-        with wave.open(str(self.root / "Hello_class.wav"), "wb") as f:
-            f.setparams((1, 2, 22050, 0, "NONE", ""))
-            f.writeframes(bytes(22050))
-        with patch.dict("os.environ", SDL_AUDIODRIVER="dummy"):
-            v = Voice(self.root, MODES[0])
-            self.assertEqual(v.play(1, 0, 1), "Hello class")
-            self.assertTrue(mixer.get_busy())
-            v.stop()
-            mixer.quit()
+    def test_bundled_art(self):
+        widget = Widget(self.root, self.root)
+        for frame in widget.frames.values():
+            self.assertFalse(frame.isNull())
+            self.assertTrue(frame.hasAlphaChannel())
+            self.assertEqual(frame.width(), 680)
+        self.assertFalse(widget.custom)
+        widget.shutdown()
 
     def test_frames(self):
         widget = Widget(self.root, self.root)
-        widget.voice.mode = "Mute"
         widget.stats.key(65, True)
         widget.tick()
         self.assertTrue(widget.hand)
@@ -90,6 +86,7 @@ class Tests(unittest.TestCase):
         pic.fill()
         pic.save(str(self.root / "sprites/idle.png"))
         widget.load_art()
+        self.assertTrue(widget.custom)
         self.assertFalse(widget.frames["idle"].isNull())
         self.assertFalse(widget.grab().isNull())
         widget.shutdown()
