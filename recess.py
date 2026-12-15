@@ -130,12 +130,19 @@ def confetti(p, elapsed):
             p.restore()
 
 
-def effects(p, now, idle, streak, celebration, custom, game):
-    if not custom:
+def effects(p, now, idle, streak, celebration, character, game):
+    if character in ("duo", "hat"):
         if idle > 15 and not game:
-            nap(p, idle)
+            if character == "duo":
+                nap(p, idle)
         elif streak >= 12:
+            p.save()
+            if character == "hat":
+                p.translate(171, 81)
+                p.scale(.77, .78)
+                p.translate(-182, -74)
             glasses(p, now)
+            p.restore()
         if not game and idle > 5 and (idle-5)%23 < 3:
             paper_plane(p, (idle-5)%23)
     if game:

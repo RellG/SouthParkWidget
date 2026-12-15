@@ -62,7 +62,8 @@ class Tests(unittest.TestCase):
             self.assertFalse(widget.grab().isNull())
         widget.set_size(65)
         widget.shutdown()
-        self.assertEqual(set(json.loads(settings.read_text())), {"x", "y", "size", "best", "extras"})
+        self.assertEqual(set(json.loads(settings.read_text())),
+                         {"x", "y", "size", "best", "extras", "character"})
         restored = Widget(self.root, self.root)
         self.assertEqual(restored.percent, 65)
         self.assertEqual(restored.pos(), widget.pos())
@@ -133,6 +134,53 @@ class Tests(unittest.TestCase):
             self.assertTrue(frame.hasAlphaChannel())
             self.assertEqual(frame.width(), 680)
         self.assertFalse(widget.custom)
+        widget.shutdown()
+
+    def test_blink_cycle(self):
+        widget = Widget(self.root, self.root)
+        widget.hit = 99
+        widget.next_blink = 100
+        with patch("garrison_widget.time.monotonic", return_value=100), \
+                patch("garrison_widget.random.random", return_value=0):
+            for key in ("duo", "hat"):
+                widget.load_art(key)
+                self.assertTrue(all(not f.isNull() for f in widget.blinks.values()))
+                widget.blink_until = 0
+                normal = widget.grab().toImage()
+                widget.blink_until = 101
+                self.assertNotEqual(normal, widget.grab().toImage())
+            widget.advance_blink(100)
+            self.assertTrue(100.10 <= widget.blink_until <= 100.15)
+            self.assertTrue(100.20 <= widget.next_blink <= 100.34)
+            widget.advance_blink(widget.next_blink)
+            self.assertGreaterEqual(widget.next_blink-widget.blink_until, 2)
+        widget.shutdown()
+
+    def test_switch_and_import(self):
+        widget = Widget(self.root, self.root)
+        widget.stats.key(65, True)
+        widget.best = 8
+        widget.load_art("hat")
+        widget.shutdown()
+        widget = Widget(self.root, self.root)
+        self.assertEqual(widget.character, "hat")
+        self.assertEqual(widget.best, 8)
+        self.assertEqual(widget.last["letters"], 1)
+        png = self.root / "sample.png"
+        widget.frames["idle"].save(str(png))
+        with patch("garrison_widget.QFileDialog.getOpenFileName", return_value=(str(png), "")):
+            widget.import_character("Stan")
+        self.assertEqual(widget.character, "local/Stan")
+        self.assertTrue(widget.custom)
+        png.unlink()
+        folder = self.root / "characters" / "Stan"
+        self.assertTrue((folder / "idle.png").exists())
+        widget.shutdown()
+        widget = Widget(self.root, self.root)
+        self.assertEqual(widget.character, "local/Stan")
+        (folder / "idle.png").unlink()
+        widget.load_art(widget.character)
+        self.assertEqual(widget.character, "duo")
         widget.shutdown()
 
     def test_frames(self):

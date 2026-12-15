@@ -12,6 +12,14 @@ Mr. Garrison and Mr. Hat take turns hitting the mouse and keyboard as you work. 
 2. Quit any older copy, then double-click the new executable. Drag the character to move it.
 3. Right-click the character and choose **Size**. Choose 50%, 65%, 75%, 85%, 100% or 125%. The default is 75% (255 × 198 logical pixels). The widget remembers your size and position. You can also pause counting, reload sprites, open the stats folder or quit.
 
+## Switch characters
+
+Right-click **Characters** and pick **Mr. Garrison & Mr. Hat** or **Mr. Hat solo**. Both include random blinks during idle and typing, with occasional double blinks. Turn off **Extra animations** to disable blinking. Changing characters keeps your counters and game record, and the widget remembers your choice.
+
+Use **Characters → Add or replace from PNG** to supply your own artwork for Stan, Kyle, Cartman or Kenny. These four slots start empty. A transparent PNG gives you a bouncing character. The widget copies it locally, so the original file can stay where it is.
+
+For more characters, choose **Characters → Open character folders**. Create a folder named after each character and add `idle.png`. Reopen the menu to select it. For a blinking character, add a matching closed-eye `blink.png`. To blink during strikes, include the corresponding `hand_blink.png`, `puppet_blink.png`, `reach_blink.png` and `lift_blink.png`. Choose **Reload sprites** after changing files in the current folder.
+
 ## Take a break
 
 Right-click and choose **Play Chalk Challenge**. Click anywhere on the widget when the center of the moving chalk crosses the green zone. Each hit makes the next one harder. You get three lives. Click the result to retry or wait three seconds to see your totals again. Right-click and choose **End Chalk Challenge** to stop early. Dragging is disabled during a round. Game clicks count like other mouse clicks unless counting is paused.
@@ -26,7 +34,7 @@ To move your five totals to another PC, choose **My data → Export totals** and
 
 ## Artwork
 
-The bundled animation uses parts of a supplied screenshot with a drawn desk and moving sleeves. This is an unofficial fan project. The characters belong to their respective rights holders. The five rendered frames in `frames/` are ready to use. The optional Qt scene exporter `render_frames.py` requires the original reference sheet, which is not distributed.
+The bundled animation uses parts of a supplied screenshot with a drawn desk and moving sleeves. This is an unofficial fan project. The characters belong to their respective rights holders. Both sets of rendered frames in `frames/` are ready to use. The optional Qt scene exporter `render_frames.py` requires the original reference sheet, which is not distributed.
 
 To replace the artwork, put full-scene transparent PNGs in `sprites/` beside the executable or script. Use matching canvases, ideally 680 × 444 pixels. **idle.png** activates custom art. **hand.png** and **puppet.png** are the alternating strikes. Optional **reach.png** and **lift.png** are the intermediate frames. Missing strikes use a slight bounce. Right-click and choose **Reload sprites** to see changes.
 

@@ -1,12 +1,14 @@
 """A movable, transparent Windows desktop companion."""
 import json
 import os
+import random
+import shutil
 from pathlib import Path
 import sys
 import time
 
 from PySide6.QtCore import Qt, QTimer, QRectF, QLockFile, QPoint
-from PySide6.QtGui import QPainter, QPixmap, QColor, QFont, QActionGroup
+from PySide6.QtGui import QPainter, QPixmap, QColor, QFont, QActionGroup, QIcon
 from PySide6.QtWidgets import QApplication, QWidget, QMenu, QMessageBox, QFileDialog
 from pynput import keyboard, mouse
 
@@ -15,6 +17,8 @@ from recess import Chalk, effects
 
 SIZES = (50, 65, 75, 85, 100, 125)
 BUNDLED = Path(__file__).resolve().parent / "frames"
+POSES = ("idle", "hand", "puppet", "reach", "lift")
+SLOTS = ("Stan", "Kyle", "Cartman", "Kenny")
 
 ROOT = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
 DATA = Path(os.environ["LOCALAPPDATA"]) / "MrGarrisonWidget"
@@ -40,13 +44,16 @@ class Widget(QWidget):
         self.game = None
         self.hand = False
         self.listeners = []
-        self.load_art()
+        self.blink_until = 0
+        self.next_blink = time.monotonic() + random.uniform(2, 6)
+        self.second_blink = False
         try:
             pref = json.loads(self.settings.read_text(encoding="utf-8"))
             if not isinstance(pref, dict):
                 pref = {}
         except (ValueError, OSError):
             pref = {}
+        self.load_art(pref.get("character"))
         record = pref.get("best", 0)
         self.best = record if type(record) is int and record > 0 else 0
         self.extras = pref.get("extras") is not False
@@ -88,12 +95,65 @@ class Widget(QWidget):
             self.place(anchor.x()-self.width()+1, anchor.y()-self.height()+1, screen)
             self.preferences()
 
-    def load_art(self):
-        folder = self.root / "sprites"
-        self.custom = not QPixmap(str(folder / "idle.png")).isNull()
-        folder = folder if self.custom else BUNDLED
-        self.frames = {name: QPixmap(str(folder / (name + ".png")))
-                       for name in ("idle", "hand", "puppet", "reach", "lift")}
+    def characters(self):
+        choices = {"duo": ("Mr. Garrison && Mr. Hat", BUNDLED),
+                   "hat": ("Mr. Hat solo", BUNDLED / "hat")}
+        sprites = self.root / "sprites"
+        if (sprites / "idle.png").is_file():
+            choices["legacy"] = ("Custom sprites", sprites)
+        for base, key in [(sprites, "pack"), (self.settings.parent / "characters", "local")]:
+            if base.is_dir():
+                for folder in sorted(base.iterdir()):
+                    if (folder / "idle.png").is_file():
+                        choices[f"{key}/{folder.name}"] = (folder.name.replace("&", "&&"), folder)
+        return choices
+
+    def load_art(self, selected=None):
+        choices = self.characters()
+        if selected is None and "legacy" in choices:
+            selected = "legacy"
+        if not isinstance(selected, str) or selected not in choices:
+            selected = "duo"
+        folder = choices[selected][1]
+        if selected != "duo" and QPixmap(str(folder / "idle.png")).isNull():
+            selected, folder = "duo", BUNDLED
+        self.character = selected
+        self.custom = selected not in ("duo", "hat")
+        self.frames = {name: QPixmap(str(folder / f"{name}.png")) for name in POSES}
+        self.blinks = {name: QPixmap(str(folder / f"{name}_blink.png")) for name in POSES}
+        if self.blinks["idle"].isNull():
+            self.blinks["idle"] = QPixmap(str(folder / "blink.png"))
+        self.update()
+
+    def import_character(self, slot):
+        source, _ = QFileDialog.getOpenFileName(self, f"Select {slot} artwork", "", "PNG (*.png)")
+        if not source:
+            return
+        if QPixmap(source).isNull():
+            QMessageBox.warning(self, "Character", "Choose a readable PNG image.")
+            return
+        directory = self.settings.parent / "characters" / slot
+        target = directory / "idle.png"
+        if target.exists() and QMessageBox.question(
+                self, "Character", f"Replace the saved artwork for {slot}?") != QMessageBox.Yes:
+            return
+        try:
+            directory.mkdir(exist_ok=True, parents=True)
+            temp = directory / "import.tmp"
+            shutil.copyfile(source, temp)
+            os.replace(temp, target)
+        except OSError as exc:
+            QMessageBox.warning(self, "Character", str(exc))
+            return
+        self.load_art(f"local/{slot}")
+        self.preferences()
+
+    def advance_blink(self, now):
+        if now >= self.next_blink:
+            self.blink_until = now + random.uniform(.10, .15)
+            self.second_blink = not self.second_blink and random.random() < .14
+            delay = random.uniform(.10, .19) if self.second_blink else random.uniform(2, 6)
+            self.next_blink = self.blink_until + delay
 
     def save(self):
         try:
@@ -108,7 +168,8 @@ class Widget(QWidget):
         try:
             tmp = self.settings.with_suffix(".tmp")
             tmp.write_text(json.dumps(dict(x=self.x(), y=self.y(), size=self.percent,
-                                           best=self.best, extras=self.extras)), encoding="utf-8")
+                                           best=self.best, extras=self.extras,
+                                           character=self.character)), encoding="utf-8")
             os.replace(tmp, self.settings)
             self.pos_error = ""
         except OSError:
@@ -134,6 +195,7 @@ class Widget(QWidget):
             self.hit = now
             self.last = new
         idle = now-self.hit
+        self.advance_blink(now)
         if idle >= .65:
             self.streak = 0
         if self.game and not self.game.lives and now > self.game.feedback+3:
@@ -144,7 +206,7 @@ class Widget(QWidget):
                        (not self.custom and (idle > 15 or 5 <= idle < 8)))
         # Slow down the breathing animation when the desk is otherwise still.
         sleeping = idle > 15 and not self.game and (idle-5)%23 >= 3
-        state = (moving, self.problem, self.streak >= 4, bool(self.game),
+        state = (moving, self.problem, self.streak >= 4, bool(self.game), now < self.blink_until,
                  int(now*10) if moving and sleeping else None)
         if state != getattr(self, "_paint_state", None) or (moving and not sleeping):
             self._paint_state = state
@@ -166,8 +228,13 @@ class Widget(QWidget):
         frame = self.frames[name]
         bounce = 0
         if frame.isNull():
+            name = "idle"
             frame = self.frames["idle"]
             bounce = 4*depth
+        asleep = self.extras and not self.game and age > 15
+        if self.extras and (now < self.blink_until or (asleep and self.character == "hat")):
+            if not self.blinks[name].isNull() and not (asleep and self.character == "duo"):
+                frame = self.blinks[name]
         width, height = self.width(), self.height()-32
         if not frame.isNull():
             scale = min(width/frame.width(), height/frame.height())
@@ -178,7 +245,7 @@ class Widget(QWidget):
             p.setClipRect(0, 0, width, height)
             p.scale(width/340, height/222)
             effects(p, now, age, self.streak if self.extras else 0,
-                    self.celebration if self.extras else -10, self.custom, self.game)
+                    self.celebration if self.extras else -10, self.character, self.game)
             p.restore()
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#242233"))
@@ -256,6 +323,19 @@ class Widget(QWidget):
         fun.setCheckable(True)
         fun.setChecked(self.extras)
         menu.addSeparator()
+        cast = menu.addMenu("Characters")
+        actors = {}
+        actors_group = QActionGroup(cast)
+        for key, (label, directory) in self.characters().items():
+            action = cast.addAction(QIcon(str(directory / "idle.png")), label)
+            actors_group.addAction(action)
+            action.setCheckable(True)
+            action.setChecked(key == self.character)
+            actors[action] = key
+        cast.addSeparator()
+        add = cast.addMenu("Add or replace from PNG")
+        imports = {add.addAction(slot + "…"): slot for slot in SLOTS}
+        browse = cast.addAction("Open character folders")
         group = QActionGroup(menu)
         choices = {}
         sizes = menu.addMenu("Size")
@@ -275,7 +355,16 @@ class Widget(QWidget):
         menu.addSeparator()
         quit_action = menu.addAction("Quit")
         chosen = menu.exec(event.globalPos())
-        if chosen == play:
+        if chosen in actors:
+            self.load_art(actors[chosen])
+            self.preferences()
+        elif chosen in imports:
+            self.import_character(imports[chosen])
+        elif chosen == browse:
+            directory = self.settings.parent / "characters"
+            directory.mkdir(exist_ok=True)
+            os.startfile(directory)
+        elif chosen == play:
             self.game = None if self.game else Chalk(time.monotonic())
         elif chosen == fun:
             self.extras = fun.isChecked()
@@ -287,7 +376,7 @@ class Widget(QWidget):
         elif chosen == pause:
             self.stats.toggle()
         elif chosen == refresh:
-            self.load_art()
+            self.load_art(self.character)
         elif chosen == folder:
             self.save()
             os.startfile(self.settings.parent)
@@ -308,6 +397,11 @@ def main():
             widget.tick()
             app.processEvents()
             ok = all(h.is_alive() for h in widget.listeners) and not widget.frames["idle"].isNull()
+            for key in ("hat", "duo"):
+                widget.load_art(key)
+                widget.blink_until = time.monotonic() + 1
+                ok = ok and widget.character == key and not widget.grab().isNull()
+                ok = ok and all(not pic.isNull() for pic in widget.blinks.values())
             widget.game = Chalk(time.monotonic())
             ok = ok and not widget.grab().isNull()
             widget.shutdown()
