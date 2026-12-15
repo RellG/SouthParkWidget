@@ -10,21 +10,31 @@ Mr. Garrison and Mr. Hat take turns hitting the mouse and keyboard as you work. 
 
 1. Download [MrGarrisonWidget.exe](https://github.com/RellG/MrGarrisonWidget/releases/latest/download/MrGarrisonWidget.exe) and put it in its own folder. Python is bundled. The executable is unsigned and may be blocked by Windows or workplace policy.
 2. Quit any older copy, then double-click the new executable. Drag the character to move it.
-3. Right-click the character and choose **Size**. Choose 50%, 65%, 75%, 85%, 100% or 125%. The default is 75% (255 ? 198 logical pixels). The widget remembers your size and position. You can also pause counting, reload sprites, open the stats folder or quit.
+3. Right-click the character and choose **Size**. Choose 50%, 65%, 75%, 85%, 100% or 125%. The default is 75% (255 × 198 logical pixels). The widget remembers your size and position. You can also pause counting, reload sprites, open the stats folder or quit.
 
-Existing counts carry over when upgrading on the same Windows account. Old audio settings are ignored.
+## Take a break
+
+Right-click and choose **Play Chalk Challenge**. Click anywhere on the widget when the center of the moving chalk crosses the green zone. Each hit makes the next one harder. You get three lives. Click the result to retry or wait three seconds to see your totals again. Right-click and choose **End Chalk Challenge** to stop early. Dragging is disabled during a round. Game clicks count like other mouse clicks unless counting is paused.
+
+Keep less than 0.65 seconds between presses or clicks to fill the meter. At 12 in a row, Mr. Garrison puts on sunglasses. Every 500 combined keystrokes and clicks brings confetti. Leave the desk alone for five seconds to spot a paper airplane, or 15 seconds to catch him sleeping. Uncheck **Extra animations** for the original quiet desk. Custom sprites skip the face and paper plane effects.
+
+## Keep your totals
+
+Quit the old widget from its right-click menu before starting the update. On the same PC and Windows account, your counters load automatically. The first time this version reads an existing valid stats file it saves a separate copy as `stats.before-1.2.json`. Find both files under **My data → Open stats folder**.
+
+To move your five totals to another PC, choose **My data → Export totals** and save a new JSON file. On the other PC, choose **My data → Import totals** and select that file. Import also accepts an old stats.json. It keeps the larger value for each counter, so repeated imports never add duplicate counts. The game record and preferences stay on the original PC.
 
 ## Artwork
 
 The bundled animation uses parts of a supplied screenshot with a drawn desk and moving sleeves. This is an unofficial fan project. The characters belong to their respective rights holders. The five rendered frames in `frames/` are ready to use. The optional Qt scene exporter `render_frames.py` requires the original reference sheet, which is not distributed.
 
-To replace the artwork, put full-scene transparent PNGs in `sprites/` beside the executable or script. Use matching canvases, ideally 680 ? 444 pixels. **idle.png** activates custom art. **hand.png** and **puppet.png** are the alternating strikes. Optional **reach.png** and **lift.png** are the intermediate frames. Missing strikes use a slight bounce. Right-click and choose **Reload sprites** to see changes.
+To replace the artwork, put full-scene transparent PNGs in `sprites/` beside the executable or script. Use matching canvases, ideally 680 × 444 pixels. **idle.png** activates custom art. **hand.png** and **puppet.png** are the alternating strikes. Optional **reach.png** and **lift.png** are the intermediate frames. Missing strikes use a slight bounce. Right-click and choose **Reload sprites** to see changes.
 
 ## What gets counted
 
 While running, pynput hooks observe keyboard and mouse activity across Windows applications. **ABC** counts A–Z virtual-key presses including shortcuts. **Keys** counts all key presses including modifiers. Holding a key counts once until release. **L**, **R** and **M** count mouse button presses. The animation can combine simultaneous inputs into one frame. Counters still include each press.
 
-Only five totals are saved to `%LOCALAPPDATA%\MrGarrisonWidget\stats.json` every two seconds when changed and on normal exit. Held key IDs stay in memory until release. The widget does not record typed text, sequences, mouse positions or application names. It makes no network requests. Position and size live in settings.json in the same directory. To reset counts, quit and rename stats.json.
+Only five totals are saved to `%LOCALAPPDATA%\MrGarrisonWidget\stats.json` every two seconds when changed and on normal exit. Held key IDs stay in memory until release. The widget does not record typed text, sequences, mouse positions or application names. It makes no network requests. Position, size, animation preference and the best game score live in settings.json in the same directory.
 
 ## Run from source or develop
 

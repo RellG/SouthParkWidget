@@ -3,9 +3,13 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from garrison_widget import QApplication, Widget, QPixmap, total
 from counters import Counters
+from recess import Chalk
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 
 
 class Tests(unittest.TestCase):
@@ -58,10 +62,68 @@ class Tests(unittest.TestCase):
             self.assertFalse(widget.grab().isNull())
         widget.set_size(65)
         widget.shutdown()
-        self.assertEqual(set(json.loads(settings.read_text())), {"x", "y", "size"})
+        self.assertEqual(set(json.loads(settings.read_text())), {"x", "y", "size", "best", "extras"})
         restored = Widget(self.root, self.root)
         self.assertEqual(restored.percent, 65)
         self.assertEqual(restored.pos(), widget.pos())
+        restored.shutdown()
+
+    def test_upgrade_and_transfer(self):
+        original = dict(letters=1200, keystrokes=2345, left=910, right=90, middle=4)
+        self.path.write_text(json.dumps(original))
+        widget = Widget(self.root, self.root)
+        self.assertEqual(widget.last, original)
+        widget.stats.key(65, True)
+        widget.save()
+        backup = self.root / "stats.before-1.2.json"
+        self.assertEqual(json.loads(backup.read_text()), original)
+        export = self.root / "transfer.json"
+        with patch("garrison_widget.QFileDialog.getSaveFileName", return_value=(str(export), "")):
+            widget.transfer(False)
+        self.assertEqual(json.loads(export.read_text()), widget.stats.snapshot())
+        export.write_text(json.dumps(dict(original, left=950)))
+        with patch("garrison_widget.QFileDialog.getOpenFileName", return_value=(str(export), "")):
+            widget.transfer(True)
+            widget.transfer(True)
+        widget.shutdown()
+        self.assertEqual(Counters(self.path).snapshot(),
+                         dict(original, left=950, letters=1201, keystrokes=2346))
+        self.assertEqual(json.loads(backup.read_text()), original)
+        export.write_text('{"letters": -1}')
+        before = self.path.read_bytes()
+        with self.assertRaises(ValueError):
+            widget.stats.merge(export)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_chalk(self):
+        g = Chalk(0)
+        self.assertAlmostEqual(g.position(.675), 170)
+        g.tap(.675)
+        self.assertEqual(g.score, 1)
+        g.tap(.68)
+        self.assertEqual(g.lives, 3)
+        for _ in range(3):
+            g.tap(g.start)
+        self.assertEqual(g.lives, 0)
+
+    def test_game_and_effects(self):
+        widget = Widget(self.root, self.root)
+        with patch("garrison_widget.time.monotonic", return_value=100):
+            widget.game = Chalk(99.325)
+            QTest.mouseClick(widget, Qt.LeftButton)
+            self.assertEqual(widget.best, 1)
+            self.assertFalse(widget.grab().isNull())
+            widget.game = None
+            widget.hit = 99.95
+            widget.streak = 15
+            widget.celebration = 99.6
+            active = widget.grab().toImage()
+            widget.extras = False
+            self.assertNotEqual(widget.grab().toImage(), active)
+        widget.shutdown()
+        restored = Widget(self.root, self.root)
+        self.assertEqual(restored.best, 1)
+        self.assertFalse(restored.extras)
         restored.shutdown()
 
     def test_bundled_art(self):

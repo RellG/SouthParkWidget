@@ -7,10 +7,12 @@ import time
 
 from PySide6.QtCore import Qt, QTimer, QRectF, QLockFile, QPoint
 from PySide6.QtGui import QPainter, QPixmap, QColor, QFont, QActionGroup
-from PySide6.QtWidgets import QApplication, QWidget, QMenu, QMessageBox
+from PySide6.QtWidgets import QApplication, QWidget, QMenu, QMessageBox, QFileDialog
 from pynput import keyboard, mouse
 
 from counters import Counters
+from recess import Chalk, effects
+
 SIZES = (50, 65, 75, 85, 100, 125)
 BUNDLED = Path(__file__).resolve().parent / "frames"
 
@@ -32,7 +34,10 @@ class Widget(QWidget):
         self.last = self.stats.snapshot()
         self.problem = self.stats.error
         self.pos_error = ""
-        self.hit = 0
+        self.hit = time.monotonic() - .25
+        self.streak = 0
+        self.celebration = -10
+        self.game = None
         self.hand = False
         self.listeners = []
         self.load_art()
@@ -42,6 +47,9 @@ class Widget(QWidget):
                 pref = {}
         except (ValueError, OSError):
             pref = {}
+        record = pref.get("best", 0)
+        self.best = record if type(record) is int and record > 0 else 0
+        self.extras = pref.get("extras") is not False
         self.set_size(pref.get("size", 75), initial=True)
         area = QApplication.primaryScreen().availableGeometry()
         x, y = pref.get("x"), pref.get("y")
@@ -98,8 +106,10 @@ class Widget(QWidget):
 
     def preferences(self):
         try:
-            self.settings.write_text(json.dumps(dict(x=self.x(), y=self.y(),
-                                                     size=self.percent)), encoding="utf-8")
+            tmp = self.settings.with_suffix(".tmp")
+            tmp.write_text(json.dumps(dict(x=self.x(), y=self.y(), size=self.percent,
+                                           best=self.best, extras=self.extras)), encoding="utf-8")
+            os.replace(tmp, self.settings)
             self.pos_error = ""
         except OSError:
             self.pos_error = "Settings could not be saved"
@@ -117,11 +127,26 @@ class Widget(QWidget):
         old, new = total(self.last), self.stats.snapshot()
         count = total(new)
         if count > old:
+            self.streak = (self.streak if now-self.hit < .65 else 0) + count-old
+            if count//500 > old//500:
+                self.celebration = now
             self.hand = not self.hand
             self.hit = now
             self.last = new
-        state = (now-self.hit < .2, self.problem)
-        if state != getattr(self, "_paint_state", None) or state[0]:
+        idle = now-self.hit
+        if idle >= .65:
+            self.streak = 0
+        if self.game and not self.game.lives and now > self.game.feedback+3:
+            self.game = None
+        moving = idle < .2 or bool(self.game)
+        if self.extras:
+            moving |= (self.streak >= 4 or now-self.celebration < 1.7 or
+                       (not self.custom and (idle > 15 or 5 <= idle < 8)))
+        # Slow down the breathing animation when the desk is otherwise still.
+        sleeping = idle > 15 and not self.game and (idle-5)%23 >= 3
+        state = (moving, self.problem, self.streak >= 4, bool(self.game),
+                 int(now*10) if moving and sleeping else None)
+        if state != getattr(self, "_paint_state", None) or (moving and not sleeping):
             self._paint_state = state
             self.update()
 
@@ -129,7 +154,8 @@ class Widget(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
-        age = time.monotonic() - self.hit
+        now = time.monotonic()
+        age = now - self.hit
         depth = max(0, min(1, age/.035, (.18-age)/.11))
         name = "hand" if self.hand else "puppet"
         mid = "reach" if self.hand else "lift"
@@ -147,6 +173,13 @@ class Widget(QWidget):
             scale = min(width/frame.width(), height/frame.height())
             w, h = frame.width()*scale, frame.height()*scale
             p.drawPixmap(QRectF((width-w)/2, height-h+bounce, w, h), frame, QRectF(frame.rect()))
+        if self.extras or self.game:
+            p.save()
+            p.setClipRect(0, 0, width, height)
+            p.scale(width/340, height/222)
+            effects(p, now, age, self.streak if self.extras else 0,
+                    self.celebration if self.extras else -10, self.custom, self.game)
+            p.restore()
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#242233"))
         p.drawRoundedRect(2, height, width-4, 31, 10, 10)
@@ -154,13 +187,20 @@ class Widget(QWidget):
         keys = f"ABC {v['letters']:,}   Keys {v['keystrokes']:,}"
         clicks = f"L {v['left']:,}   R {v['right']:,}   M {v['middle']:,}"
         status = self.problem or self.pos_error
+        if not status and self.game:
+            g = self.game
+            if g.lives:
+                lives = "1 life" if g.lives == 1 else f"{g.lives} lives"
+                status = f"Click on green   •   {g.score} pts\n{lives}   •   Best {self.best}"
+            else:
+                status = f"Game over   •   {g.score} pts\nBest {self.best}   •   Click to retry"
         if not status and not self.stats.enabled:
             status = "Paused - Right-click to resume"
         label = status or f"{keys}   {clicks}"
         font = QFont("Segoe UI", -1, QFont.DemiBold)
         font.setPixelSize(min(15, max(11, width//19)))
         p.setFont(font)
-        if p.fontMetrics().horizontalAdvance(label) > width-14:
+        if "\n" in label or p.fontMetrics().horizontalAdvance(label) > width-14:
             font.setPixelSize(11)
             p.setFont(font)
             if not status:
@@ -171,10 +211,51 @@ class Widget(QWidget):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
+            if self.game:
+                now = time.monotonic()
+                if not self.game.lives:
+                    self.game = Chalk(now)
+                    return
+                self.game.tap(now)
+                if self.game.score > self.best:
+                    self.best = self.game.score
+                    self.preferences()
+                if self.game.success and self.game.score and self.game.score % 5 == 0:
+                    self.celebration = now
+                self.update()
+                return
             self.windowHandle().startSystemMove()
+
+    def transfer(self, restore):
+        try:
+            if self.stats.error:
+                raise ValueError(self.stats.error)
+            if restore:
+                path, _ = QFileDialog.getOpenFileName(self, "Load totals (keep higher counts)",
+                                                      "", "Stats (*.json)")
+                if path:
+                    self.stats.merge(Path(path))
+                    self.last = self.stats.snapshot()
+            else:
+                name = time.strftime("Garrison-%Y%m%d-%H%M%S.json")
+                path, _ = QFileDialog.getSaveFileName(self, "Export totals", name,
+                                                      "Stats (*.json)", options=QFileDialog.DontConfirmOverwrite)
+                if path:
+                    with Path(path).open("x", encoding="utf-8") as out:
+                        json.dump(self.stats.snapshot(), out, indent=2)
+        except FileExistsError:
+            QMessageBox.warning(self, "Export totals", "Choose a new file name to keep your existing backup.")
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self, "Totals", str(exc))
 
     def contextMenuEvent(self, event):
         menu = QMenu(self)
+        play = menu.addAction("End Chalk Challenge" if self.game else
+                              f"Play Chalk Challenge  (best {self.best})")
+        fun = menu.addAction("Extra animations")
+        fun.setCheckable(True)
+        fun.setChecked(self.extras)
+        menu.addSeparator()
         group = QActionGroup(menu)
         choices = {}
         sizes = menu.addMenu("Size")
@@ -187,11 +268,21 @@ class Widget(QWidget):
         menu.addSeparator()
         pause = menu.addAction("Pause counting" if self.stats.enabled else "Resume counting")
         refresh = menu.addAction("Reload sprites")
-        folder = menu.addAction("Open stats folder")
+        data = menu.addMenu("My data")
+        export = data.addAction("Export totals…")
+        restore = data.addAction("Import totals (keep higher counts)…")
+        folder = data.addAction("Open stats folder")
         menu.addSeparator()
         quit_action = menu.addAction("Quit")
         chosen = menu.exec(event.globalPos())
-        if chosen in choices:
+        if chosen == play:
+            self.game = None if self.game else Chalk(time.monotonic())
+        elif chosen == fun:
+            self.extras = fun.isChecked()
+            self.preferences()
+        elif chosen == export or chosen == restore:
+            self.transfer(chosen == restore)
+        elif chosen in choices:
             self.set_size(choices[chosen])
         elif chosen == pause:
             self.stats.toggle()
@@ -216,7 +307,9 @@ def main():
             widget.stats.key(65, True)
             widget.tick()
             app.processEvents()
-            ok = all(h.is_alive() for h in widget.listeners) and not widget.frames["idle"].isNull() and not widget.grab().isNull()
+            ok = all(h.is_alive() for h in widget.listeners) and not widget.frames["idle"].isNull()
+            widget.game = Chalk(time.monotonic())
+            ok = ok and not widget.grab().isNull()
             widget.shutdown()
             if not ok or not Counters(Path(folder) / "stats.json").values["letters"]:
                 raise SystemExit(1)
