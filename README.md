@@ -1,6 +1,8 @@
 # MrGarrisonWidget
 
-A small Windows desktop companion inspired by [bongoStonks](https://github.com/ObiRonKenobi/bongoStonks). Mr. Garrison and Mr. Hat take turns hitting the mouse and keyboard as you work. The widget is silent and has no speech bubbles.
+Mr. Garrison and Mr. Hat take turns hitting the mouse and keyboard as you work. This small Windows desktop widget is silent and has no speech bubbles.
+
+**Special thanks to my colleague [Ronald W Sudol (@ObiRonKenobi)](https://github.com/ObiRonKenobi)** for creating [bongoStonks](https://github.com/ObiRonKenobi/bongoStonks), the inspiration for this widget.
 
 ![Mr. Garrison and Mr. Hat at their desk with input counters](widget.png)
 
