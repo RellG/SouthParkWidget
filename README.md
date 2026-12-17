@@ -1,6 +1,8 @@
-# MrGarrisonWidget
+# SouthParkWidget
 
-Mr. Garrison and Mr. Hat take turns hitting the mouse and keyboard as you work. This small Windows desktop widget is silent and has no speech bubbles.
+Pick one of 11 animated desk companions to tap along as you type and click. This silent Windows widget tracks activity on your PC and includes a timing game.
+
+Previously called **MrGarrisonWidget**. The data folder stays at `%LOCALAPPDATA%\MrGarrisonWidget` so your counters, history, preferences and custom characters carry over automatically on the same Windows account.
 
 **Special thanks to my colleague [Ronald W Sudol (@ObiRonKenobi)](https://github.com/ObiRonKenobi)** for creating [bongoStonks](https://github.com/ObiRonKenobi/bongoStonks), the inspiration for this widget.
 
@@ -8,7 +10,7 @@ Mr. Garrison and Mr. Hat take turns hitting the mouse and keyboard as you work. 
 
 ## Run on Windows x64
 
-1. Download [MrGarrisonWidget.exe](https://github.com/RellG/MrGarrisonWidget/releases/latest/download/MrGarrisonWidget.exe) and put it in its own folder. Python is bundled. The executable is unsigned and may be blocked by Windows or workplace policy.
+1. Download [SouthParkWidget.exe](https://github.com/RellG/SouthParkWidget/releases/latest/download/SouthParkWidget.exe) and put it in its own folder. Python is bundled. The executable is unsigned and may be blocked by Windows or workplace policy.
 2. Quit any older copy, then double-click the new executable. Drag the character to move it.
 3. Right-click the character and choose **Size**. Choose 50%, 65%, 75%, 85%, 100% or 125%. The default is 75% (255 × 198 logical pixels). The widget remembers your size and position. You can also pause counting, reload sprites, open the stats folder or quit.
 
@@ -73,8 +75,8 @@ For a standalone build run
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install pyinstaller
-.\.venv\Scripts\python.exe -m PyInstaller --onefile --windowed --name MrGarrisonWidget --add-data "frames;frames" --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 garrison_widget.py
-Start-Process .\dist\MrGarrisonWidget.exe -ArgumentList '--self-test' -Wait -PassThru
+.\.venv\Scripts\python.exe -m PyInstaller --onefile --windowed --name SouthParkWidget --add-data "frames;frames" --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 garrison_widget.py
+Start-Process .\dist\SouthParkWidget.exe -ArgumentList '--self-test' -Wait -PassThru
 ```
 
 The self-test starts both hooks, renders a frame and verifies a temporary stats file. Exit code 0 indicates success.

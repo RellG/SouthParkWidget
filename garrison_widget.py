@@ -23,6 +23,7 @@ POSES = ("idle", "hand", "puppet", "reach", "lift")
 SLOTS = tuple(key.title() for key in CAST)
 
 ROOT = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
+# Keep the original directory and single-instance lock across the rename.
 DATA = Path(os.environ["LOCALAPPDATA"]) / "MrGarrisonWidget"
 
 
@@ -432,6 +433,7 @@ class Widget(QWidget):
 
 def main():
     app = QApplication(sys.argv)
+    app.setApplicationName("SouthParkWidget")
     if "--self-test" in sys.argv:
         from tempfile import TemporaryDirectory
         with TemporaryDirectory() as folder:
@@ -459,7 +461,7 @@ def main():
     DATA.mkdir(parents=True, exist_ok=True)
     lock = QLockFile(str(DATA / "widget.lock"))
     if not lock.tryLock(0):
-        QMessageBox.information(None, "MrGarrisonWidget", "Widget already running or data folder locked.")
+        QMessageBox.information(None, "SouthParkWidget", "Widget already running or data folder locked.")
         return
     widget = Widget()
     widget.start_hooks()
