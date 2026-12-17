@@ -1,12 +1,14 @@
 import json
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from garrison_widget import QApplication, Widget, QPixmap, total
-from counters import Counters
+from counters import Counters, bounds
+from history import History
 from classmates import CAST
 from recess import Chalk
 from PySide6.QtCore import Qt
@@ -39,7 +41,7 @@ class Tests(unittest.TestCase):
         c.click(0, 0, SimpleNamespace(name="left"), True)
         c.save()
         expected = dict(letters=2, keystrokes=4, left=1, right=1, middle=1)
-        self.assertEqual(json.loads(self.path.read_text()), expected)
+        self.assertEqual(json.loads(self.path.read_text())["days"], {date.today().isoformat(): expected})
         self.assertEqual(Counters(self.path).snapshot(), expected)
         self.assertEqual(total(expected), 7)
 
@@ -64,7 +66,7 @@ class Tests(unittest.TestCase):
         widget.set_size(65)
         widget.shutdown()
         self.assertEqual(set(json.loads(settings.read_text())),
-                         {"x", "y", "size", "best", "extras", "character"})
+                         {"x", "y", "size", "best", "extras", "character", "period"})
         restored = Widget(self.root, self.root)
         self.assertEqual(restored.percent, 65)
         self.assertEqual(restored.pos(), widget.pos())
@@ -77,12 +79,12 @@ class Tests(unittest.TestCase):
         self.assertEqual(widget.last, original)
         widget.stats.key(65, True)
         widget.save()
-        backup = self.root / "stats.before-1.2.json"
+        backup = self.root / "stats.before-history.json"
         self.assertEqual(json.loads(backup.read_text()), original)
         export = self.root / "transfer.json"
         with patch("garrison_widget.QFileDialog.getSaveFileName", return_value=(str(export), "")):
             widget.transfer(False)
-        self.assertEqual(json.loads(export.read_text()), widget.stats.snapshot())
+        self.assertEqual(json.loads(export.read_text()), widget.stats.export())
         export.write_text(json.dumps(dict(original, left=950)))
         with patch("garrison_widget.QFileDialog.getOpenFileName", return_value=(str(export), "")):
             widget.transfer(True)
@@ -96,6 +98,63 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             widget.stats.merge(export)
         self.assertEqual(self.path.read_bytes(), before)
+
+    def test_calendar_boundaries(self):
+        day = date(2024, 12, 29)
+        c = Counters(self.path, lambda: day)
+        c.key(65, True)
+        day = date(2024, 12, 30)
+        c.key(65, True)
+        c.key(66, True)
+        self.assertEqual(c.snapshot("Week")["letters"], 1)
+        self.assertEqual(c.snapshot("Month")["letters"], 2)
+        day = date(2025, 1, 1)
+        c.click(0, 0, SimpleNamespace(name="middle"), True)
+        self.assertEqual(c.snapshot("Day")["letters"], 0)
+        self.assertEqual(c.snapshot("Week")["letters"], 1)
+        self.assertEqual(c.snapshot("Month")["letters"], 0)
+        self.assertEqual(c.snapshot("Month")["middle"], 1)
+        self.assertEqual(c.snapshot()["letters"], 2)
+        self.assertEqual(bounds("Month", date(2024, 2, 1))[1], date(2024, 2, 29))
+        c.save()
+        restored = Counters(self.path, lambda: day)
+        self.assertEqual(restored.export(), c.export())
+        restored.merge(self.path)
+        self.assertEqual(restored.export(), c.export())
+
+    def test_history_view_and_upgrade(self):
+        original = dict(letters=1000, keystrokes=1500, left=600, right=13, middle=6)
+        self.path.write_text(json.dumps(original))
+        widget = Widget(self.root, self.root)
+        widget.stats.today = lambda: date(2024, 3, 1)
+        self.assertEqual(total(widget.stats.snapshot("Month")), 0)
+        widget.stats.key(65, True)
+        h = History(widget)
+        h.select("Week")
+        self.assertEqual(len(h.bars.rows), 7)
+        h.select("Month")
+        h.shift(-1)
+        self.assertEqual(len(h.bars.rows), 29)
+        self.assertEqual(h.numbers["letters"].text(), "0")
+        h.shift(1)
+        self.assertEqual(h.numbers["letters"].text(), "1")
+        h.pin_period()
+        widget.shutdown()
+        restored = Widget(self.root, self.root)
+        self.assertEqual(restored.period, "Month")
+        self.assertEqual(restored.last["letters"], 1001)
+        self.assertEqual(restored.stats.snapshot("Day", date(2024, 3, 1))["letters"], 1)
+        restored.shutdown()
+
+    def test_bad_history_keeps_file(self):
+        data = dict.fromkeys(("letters", "keystrokes", "left", "right", "middle"), 1)
+        data["days"] = {"2023-02-29": data.copy()}
+        self.path.write_text(json.dumps(data))
+        c = Counters(self.path)
+        c.key(65, True)
+        c.save()
+        self.assertTrue(c.error)
+        self.assertEqual(json.loads(self.path.read_text()), data)
 
     def test_chalk(self):
         g = Chalk(0)

@@ -12,6 +12,16 @@ Mr. Garrison and Mr. Hat take turns hitting the mouse and keyboard as you work. 
 2. Quit any older copy, then double-click the new executable. Drag the character to move it.
 3. Right-click the character and choose **Size**. Choose 50%, 65%, 75%, 85%, 100% or 125%. The default is 75% (255 × 198 logical pixels). The widget remembers your size and position. You can also pause counting, reload sprites, open the stats folder or quit.
 
+## Activity history
+
+Right-click **Activity history** to see your letters, keystrokes and three mouse buttons by day, week, month or lifetime. Use the arrows to browse earlier periods. Weeks run Monday through Sunday, and days follow the PC's local calendar. Hover over the weekly and monthly bars for exact keystrokes and clicks. Letters already count toward keystrokes.
+
+Choose **Show counters for** to pin today, this week, this month or lifetime to the desk. The selection survives restarts. The widget starts with lifetime totals, and milestones always use lifetime activity.
+
+Daily history starts when you upgrade. Earlier totals have no dates and remain in Lifetime. Quit the old widget before you upgrade and avoid running an older version afterward, as older versions can overwrite the new history.
+
+![Weekly activity chart with sample counts](history-preview.png)
+
 ## Switch characters
 
 Right-click the widget and open **Characters**. Choose the original **Mr. Garrison & Mr. Hat** duo, **Mr. Hat solo**, or one of the nine characters below. All 11 choices include random blinks during idle and typing, with occasional double blinks. Turn off **Extra animations** to disable blinking. Changing characters keeps your counters and game record, and the widget remembers your choice.
@@ -30,13 +40,13 @@ Keep less than 0.65 seconds between presses or clicks to fill the meter. At 12 i
 
 ## Keep your totals
 
-Quit the old widget from its right-click menu before starting the update. On the same PC and Windows account, your counters load automatically. The first time this version reads an existing valid stats file it saves a separate copy as `stats.before-1.2.json`. Find both files under **My data → Open stats folder**.
+On the same PC and Windows account, your counters load automatically. Before adding dates to an existing valid totals file, the widget saves a copy as `stats.before-history.json`. Find both files under **My data → Open stats folder**.
 
-To move your five totals to another PC, choose **My data → Export totals** and save a new JSON file. On the other PC, choose **My data → Import totals** and select that file. Import also accepts an old stats.json. It keeps the larger value for each counter, so repeated imports never add duplicate counts. The game record and preferences stay on the original PC.
+Choose **My data → Export totals and history** to save a JSON backup. On another PC, use **My data → Import stats**. Import accepts older totals-only files too. When dates overlap, each counter keeps the higher value for that day. Lifetime counts keep the highest of the two lifetime values and the sum of the merged days. Importing a file twice does not double the counts. The game record and preferences stay on the original PC.
 
 ## Artwork
 
-The original duo and Mr. Hat solo use parts of a supplied screenshot. The nine additional characters are Qt vector drawings adapted from a second supplied lineup. This is an unofficial fan project. The characters belong to their respective rights holders. All frames in `frames/` are ready to use. Run `python render_frames.py --classmates` to rebuild the nine newer sets. Rebuilding the first two sets requires the original reference sheet, which is not distributed.
+All 11 characters and poses are drawn with Qt from supplied visual references. This is an unofficial fan project. The characters belong to their respective rights holders. The PNGs in `frames/` are ready to use. Run `python render_frames.py` to rebuild the complete set.
 
 To replace the artwork, put full-scene transparent PNGs in `sprites/` beside the executable or script. Use matching canvases, ideally 680 × 444 pixels. **idle.png** activates custom art. **hand.png** and **puppet.png** are the alternating strikes. Optional **reach.png** and **lift.png** are the intermediate frames. Missing strikes use a slight bounce. Right-click and choose **Reload sprites** to see changes.
 
@@ -44,7 +54,7 @@ To replace the artwork, put full-scene transparent PNGs in `sprites/` beside the
 
 While running, pynput hooks observe keyboard and mouse activity across Windows applications. **ABC** counts A–Z virtual-key presses including shortcuts. **Keys** counts all key presses including modifiers. Holding a key counts once until release. **L**, **R** and **M** count mouse button presses. The animation can combine simultaneous inputs into one frame. Counters still include each press.
 
-Only five totals are saved to `%LOCALAPPDATA%\MrGarrisonWidget\stats.json` every two seconds when changed and on normal exit. Held key IDs stay in memory until release. The widget does not record typed text, sequences, mouse positions or application names. It makes no network requests. Position, size, animation preference and the best game score live in settings.json in the same directory.
+The five lifetime totals and five counts per active calendar date are saved to `%LOCALAPPDATA%\MrGarrisonWidget\stats.json` every two seconds when changed and on normal exit. Held key IDs stay in memory until release. The widget does not record typed text, sequences, individual event times, mouse positions or application names. It makes no network requests. Position, size, character, display preferences and the best game score live in settings.json in the same directory.
 
 ## Run from source or develop
 

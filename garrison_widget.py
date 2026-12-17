@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QWidget, QMenu, QMessageBox, QFileDi
 from pynput import keyboard, mouse
 
 from counters import Counters
+from history import History, PERIODS, CURRENT
 from classmates import CAST
 from recess import Chalk, effects
 
@@ -55,6 +56,8 @@ class Widget(QWidget):
         except (ValueError, OSError):
             pref = {}
         self.load_art(pref.get("character"))
+        self.period = pref.get("period") if pref.get("period") in PERIODS else "Lifetime"
+        self.display_day = self.stats.today()
         record = pref.get("best", 0)
         self.best = record if type(record) is int and record > 0 else 0
         self.extras = pref.get("extras") is not False
@@ -172,11 +175,21 @@ class Widget(QWidget):
             tmp = self.settings.with_suffix(".tmp")
             tmp.write_text(json.dumps(dict(x=self.x(), y=self.y(), size=self.percent,
                                            best=self.best, extras=self.extras,
-                                           character=self.character)), encoding="utf-8")
+                                           character=self.character, period=self.period)), encoding="utf-8")
             os.replace(tmp, self.settings)
             self.pos_error = ""
         except OSError:
             self.pos_error = "Settings could not be saved"
+
+    def set_period(self, period):
+        self.period = period
+        self.preferences()
+        self.update()
+
+    def show_history(self):
+        dialog = History(self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def shutdown(self):
         self.timer.stop()
@@ -188,6 +201,10 @@ class Widget(QWidget):
 
     def tick(self):
         now = time.monotonic()
+        today = self.stats.today()
+        if today != self.display_day:
+            self.display_day = today
+            self.update()
         old, new = total(self.last), self.stats.snapshot()
         count = total(new)
         if count > old:
@@ -236,7 +253,7 @@ class Widget(QWidget):
             bounce = 4*depth
         asleep = self.extras and not self.game and age > 15
         if self.extras and (now < self.blink_until or (asleep and not self.custom)):
-            if not self.blinks[name].isNull() and not (asleep and self.character == "duo"):
+            if not self.blinks[name].isNull():
                 frame = self.blinks[name]
         width, height = self.width(), self.height()-32
         if not frame.isNull():
@@ -253,8 +270,10 @@ class Widget(QWidget):
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#242233"))
         p.drawRoundedRect(2, height, width-4, 31, 10, 10)
-        v = self.last
+        v = self.last if self.period == "Lifetime" else self.stats.snapshot(self.period)
         keys = f"ABC {v['letters']:,}   Keys {v['keystrokes']:,}"
+        if self.period != "Lifetime":
+            keys = f"{self.period}   " + keys
         clicks = f"L {v['left']:,}   R {v['right']:,}   M {v['middle']:,}"
         status = self.problem or self.pos_error
         if not status and self.game:
@@ -276,7 +295,16 @@ class Widget(QWidget):
             if not status:
                 label = keys + "\n" + clicks
         p.setPen(QColor("#fff6dc"))
-        p.drawText(6, height, width-12, 31, Qt.AlignCenter | Qt.TextWordWrap, label)
+        if status:
+            p.drawText(6, height, width-12, 31, Qt.AlignCenter | Qt.TextWordWrap, label)
+        else:
+            lines = label.splitlines()
+            for i, text in enumerate(lines):
+                p.save()
+                p.translate(width/2, height+(i+.5)*31/len(lines))
+                p.scale(min(1, (width-12)/max(1, p.fontMetrics().horizontalAdvance(text))), 1)
+                p.drawText(-2*width, -9, 4*width, 18, Qt.AlignCenter, text)
+                p.restore()
         p.end()
 
     def mousePressEvent(self, event):
@@ -307,12 +335,12 @@ class Widget(QWidget):
                     self.stats.merge(Path(path))
                     self.last = self.stats.snapshot()
             else:
-                name = time.strftime("Garrison-%Y%m%d-%H%M%S.json")
+                name = time.strftime("Widget-stats-%Y%m%d-%H%M%S.json")
                 path, _ = QFileDialog.getSaveFileName(self, "Export totals", name,
                                                       "Stats (*.json)", options=QFileDialog.DontConfirmOverwrite)
                 if path:
                     with Path(path).open("x", encoding="utf-8") as out:
-                        json.dump(self.stats.snapshot(), out, indent=2)
+                        json.dump(self.stats.export(), out, indent=2)
         except FileExistsError:
             QMessageBox.warning(self, "Export totals", "Choose a new file name to keep your existing backup.")
         except (ValueError, OSError) as exc:
@@ -320,6 +348,15 @@ class Widget(QWidget):
 
     def contextMenuEvent(self, event):
         menu = QMenu(self)
+        history = menu.addAction("Activity history…")
+        period_menu = menu.addMenu("Show counters for")
+        periods = {}
+        for key, label in zip(PERIODS, CURRENT):
+            action = period_menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(self.period == key)
+            periods[action] = key
+        menu.addSeparator()
         play = menu.addAction("End Chalk Challenge" if self.game else
                               f"Play Chalk Challenge  (best {self.best})")
         fun = menu.addAction("Extra animations")
@@ -352,13 +389,17 @@ class Widget(QWidget):
         pause = menu.addAction("Pause counting" if self.stats.enabled else "Resume counting")
         refresh = menu.addAction("Reload sprites")
         data = menu.addMenu("My data")
-        export = data.addAction("Export totals…")
-        restore = data.addAction("Import totals (keep higher counts)…")
+        export = data.addAction("Export totals and history…")
+        restore = data.addAction("Import stats (keep higher counts)…")
         folder = data.addAction("Open stats folder")
         menu.addSeparator()
         quit_action = menu.addAction("Quit")
         chosen = menu.exec(event.globalPos())
-        if chosen in actors:
+        if chosen == history:
+            self.show_history()
+        elif chosen in periods:
+            self.set_period(periods[chosen])
+        elif chosen in actors:
             self.load_art(actors[chosen])
             self.preferences()
         elif chosen in imports:
@@ -408,6 +449,9 @@ def main():
                 ok = ok and all(not pic.isNull() for pic in widget.blinks.values())
             widget.game = Chalk(time.monotonic())
             ok = ok and not widget.grab().isNull()
+            history = History(widget)
+            history.select("Week")
+            ok = ok and len(history.bars.rows) == 7 and not history.grab().isNull()
             widget.shutdown()
             if not ok or not Counters(Path(folder) / "stats.json").values["letters"]:
                 raise SystemExit(1)

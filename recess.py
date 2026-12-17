@@ -91,10 +91,6 @@ def glasses(p, now):
 
 
 def nap(p, idle):
-    for x in (138, 188):
-        rect(p, x, 64, 39, 23, 3, "#ffdfba")
-        line(p, x+5, 75, x+14, 79, 2, INK)
-        line(p, x+14, 79, x+32, 76, 2, INK)
     # A cartoon sleep bubble inflates and pops at the nose.
     r = 3 + 12*(idle % 3 / 3)**1.5
     p.setPen(QPen(QColor("#67c8ef"), 1.4))
